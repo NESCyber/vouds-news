@@ -25,6 +25,11 @@ function asset_url(string $path): string
 
 function logo_url(): string
 {
+    $dbLogo = get_setting('site_logo');
+    if ($dbLogo !== '') {
+        return $dbLogo;
+    }
+
     $svg = __DIR__ . '/../assets/images/logo.svg';
     $png = __DIR__ . '/../assets/images/logo.png';
 
@@ -335,8 +340,10 @@ function fetch_posts_page(int $page, int $perPage = 8, ?string $category = null,
     }
 
     if ($search !== null && $search !== '') {
-        $where[] = '(p.title LIKE :search OR p.excerpt LIKE :search OR p.content LIKE :search)';
-        $params[':search'] = '%' . $search . '%';
+        $where[] = '(p.title LIKE :search1 OR p.excerpt LIKE :search2 OR p.content LIKE :search3)';
+        $params[':search1'] = '%' . $search . '%';
+        $params[':search2'] = '%' . $search . '%';
+        $params[':search3'] = '%' . $search . '%';
     }
 
     $whereSql = implode(' AND ', $where);
@@ -563,15 +570,67 @@ function nav_link_class(string $type, ?string $slug = null): string
     return $active ? 'nav-link is-active' : 'nav-link';
 }
 
-function render_public_header(string $title): void
+function render_public_header(string $title, ?array $post = null): void
 {
     $categories = fetch_categories();
-    $fullTitle = APP_NAME . ' | ' . $title;
+    
+    $metaTitle = APP_NAME . ' | ' . $title;
+    if ($post && !empty($post['seo_title'])) {
+        $metaTitle = $post['seo_title'];
+    }
+
+    $metaDescription = 'Fresh stories and updates from VOUDS News.';
+    if ($post) {
+        if (!empty($post['seo_description'])) {
+            $metaDescription = $post['seo_description'];
+        } elseif (!empty($post['excerpt'])) {
+            $metaDescription = excerpt((string)$post['excerpt'], 160);
+        }
+    }
+
+    $metaKeywords = '';
+    if ($post && !empty($post['seo_keywords'])) {
+        $metaKeywords = $post['seo_keywords'];
+    }
 
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
-    echo '<title>' . e($fullTitle) . '</title>';
+    echo '<title>' . e($metaTitle) . '</title>';
+    echo '<meta name="description" content="' . e($metaDescription) . '">';
+    if ($metaKeywords !== '') {
+        echo '<meta name="keywords" content="' . e($metaKeywords) . '">';
+    }
+
+    echo '<meta property="og:title" content="' . e($post && !empty($post['seo_title']) ? $post['seo_title'] : $title) . '">';
+    echo '<meta property="og:description" content="' . e($metaDescription) . '">';
+    echo '<meta property="og:site_name" content="' . e(APP_NAME) . '">';
+    
+    if ($post) {
+        echo '<meta property="og:type" content="article">';
+        $currentUrl = base_url('index.php?page=post&slug=' . urlencode((string)$post['slug']));
+        echo '<meta property="og:url" content="' . e($currentUrl) . '">';
+        if (!empty($post['image_url'])) {
+            echo '<meta property="og:image" content="' . e($post['image_url']) . '">';
+        }
+    } else {
+        echo '<meta property="og:type" content="website">';
+        echo '<meta property="og:url" content="' . e(base_url('index.php')) . '">';
+    }
+
+    echo '<meta name="twitter:card" content="summary_large_image">';
+    echo '<meta name="twitter:title" content="' . e($post && !empty($post['seo_title']) ? $post['seo_title'] : $title) . '">';
+    echo '<meta name="twitter:description" content="' . e($metaDescription) . '">';
+    if ($post && !empty($post['image_url'])) {
+        echo '<meta name="twitter:image" content="' . e($post['image_url']) . '">';
+    }
+
     echo '<link rel="stylesheet" href="' . e(asset_url('css/style.css')) . '">';
-    echo '</head><body><header class="site-header"><div class="container nav-wrap">';
+    // Immediate script to apply theme preference and prevent white flash
+    echo '<script>(function(){const t=localStorage.getItem("vouds-theme")||"light";document.documentElement.setAttribute("data-theme",t)})();</script>';
+    echo '</head><body>';
+    if ($post) {
+        echo '<div class="scroll-progress-container"><div class="scroll-progress-bar" id="scroll-progress"></div></div>';
+    }
+    echo '<header class="site-header"><div class="container nav-wrap">';
     render_brand(base_url('index.php'), 'site');
     echo '<nav id="main-nav" class="main-nav"><div class="main-nav-inner">';
     echo '<a class="' . nav_link_class('home') . '" href="' . e(base_url('index.php')) . '">Home</a>';
@@ -580,6 +639,13 @@ function render_public_header(string $title): void
     }
     echo '</div></nav>';
     echo '<div class="nav-actions">';
+    
+    // Theme toggle button with Sun and Moon SVGs
+    echo '<button id="theme-toggle" class="btn theme-toggle-btn" type="button" aria-label="Toggle dark mode">';
+    echo '<svg class="theme-icon-light" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
+    echo '<svg class="theme-icon-dark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+    echo '</button>';
+
     $searchQuery = trim((string) ($_GET['q'] ?? ''));
     echo '<div class="nav-search-form">';
     render_search_form($searchQuery, true);
@@ -594,7 +660,85 @@ function render_public_footer(): void
 {
     render_popup_ad();
 
-    echo '</div></main><footer class="site-footer"><div class="container">&copy; ' . date('Y') . ' ' . e(APP_NAME) . '</div></footer>';
+    $fb = get_setting('social_facebook');
+    $tw = get_setting('social_twitter');
+    $ig = get_setting('social_instagram');
+    $li = get_setting('social_linkedin');
+
+    $email = get_setting('contact_email');
+    $phone = get_setting('contact_phone');
+    $address = get_setting('contact_address');
+    
+    $categories = fetch_categories();
+    
+    echo '</div></main>';
+    echo '<footer class="site-footer"><div class="container">';
+    echo '<div class="footer-grid">';
+    
+    // Column 1: Brand & Socials
+    echo '<div class="footer-col">';
+    echo '<div style="margin-bottom:0.75rem;">';
+    render_brand(base_url('index.php'), 'site');
+    echo '</div>';
+    echo '<p class="muted" style="font-size:0.88rem; margin:0 0 1rem 0; color:rgba(255,255,255,0.7); max-width:280px;">' . e(APP_NAME) . ' brings you clean, modern storytelling with real-time news, interaction, and curated updates.</p>';
+    
+    if ($fb !== '' || $tw !== '' || $ig !== '' || $li !== '') {
+        echo '<div class="footer-socials">';
+        if ($fb !== '') {
+            echo '<a class="social-icon" href="' . e($fb) . '" target="_blank" aria-label="Facebook" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path></svg></a>';
+        }
+        if ($tw !== '') {
+            echo '<a class="social-icon" href="' . e($tw) . '" target="_blank" aria-label="Twitter" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z"></path></svg></a>';
+        }
+        if ($ig !== '') {
+            echo '<a class="social-icon" href="' . e($ig) . '" target="_blank" aria-label="Instagram" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a>';
+        }
+        if ($li !== '') {
+            echo '<a class="social-icon" href="' . e($li) . '" target="_blank" aria-label="LinkedIn" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect x="2" y="9" width="4" height="12"></rect><circle cx="4" cy="4" r="2"></circle></svg></a>';
+        }
+        echo '</div>';
+    }
+    echo '</div>';
+    
+    // Column 2: Navigation Links
+    echo '<div class="footer-col">';
+    echo '<h4>Quick Links</h4>';
+    echo '<ul class="footer-links">';
+    echo '<li><a href="' . e(base_url('index.php')) . '">Home</a></li>';
+    echo '<li><a href="' . e(base_url('index.php?page=search')) . '">Search Articles</a></li>';
+    foreach (array_slice($categories, 0, 5) as $cat) {
+        echo '<li><a href="' . e(base_url('index.php?page=category&slug=' . urlencode((string)$cat['slug']))) . '">' . e((string)$cat['name']) . '</a></li>';
+    }
+    echo '</ul>';
+    echo '</div>';
+    
+    // Column 3: Contact Us
+    echo '<div class="footer-col">';
+    echo '<h4>Contact Us</h4>';
+    echo '<div class="footer-contact">';
+    if ($address !== '') {
+        echo '<p style="margin:0;"><strong>Address:</strong><br>' . nl2br(e($address)) . '</p>';
+    }
+    if ($phone !== '') {
+        echo '<p style="margin:0;"><strong>Phone:</strong> ' . e($phone) . '</p>';
+    }
+    if ($email !== '') {
+        echo '<p style="margin:0;"><strong>Email:</strong> <a href="mailto:' . e($email) . '" style="text-decoration:underline;">' . e($email) . '</a></p>';
+    }
+    if ($address === '' && $phone === '' && $email === '') {
+        echo '<p class="muted" style="margin:0; color:rgba(255,255,255,0.5);">No contact details configured.</p>';
+    }
+    echo '</div>';
+    echo '</div>';
+    
+    echo '</div>'; // end footer-grid
+    
+    // Copyright Bottom
+    echo '<div class="footer-bottom">';
+    echo '&copy; ' . date('Y') . ' ' . e(APP_NAME) . '. All rights reserved.';
+    echo '</div>';
+    
+    echo '</div></footer>';
     echo '<script src="' . e(asset_url('js/main.js')) . '"></script></body></html>';
 }
 
@@ -610,9 +754,15 @@ function render_flash(): void
 
 function admin_layout_start(string $title): void
 {
+    $pendingComments = 0;
+    try {
+        $pendingComments = (int)(db_fetch_one("SELECT COUNT(*) AS total FROM comments WHERE status = 'pending'")['total'] ?? 0);
+    } catch (Exception $e) {}
+
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">';
     echo '<title>' . e(APP_NAME . ' Admin | ' . $title) . '</title>';
     echo '<link rel="stylesheet" href="' . e(asset_url('css/style.css')) . '">';
+    echo '<script>(function(){const t=localStorage.getItem("vouds-theme")||"light";document.documentElement.setAttribute("data-theme",t)})();</script>';
     echo '</head><body class="admin-body"><div class="admin-shell"><aside class="admin-side" id="admin-side">';
     echo '<div class="admin-side-header">';
     render_brand(admin_url('dashboard.php'), 'admin');
@@ -622,9 +772,25 @@ function admin_layout_start(string $title): void
     echo '<a href="' . e(admin_url('dashboard.php')) . '">Dashboard</a>';
     echo '<a href="' . e(admin_url('posts.php')) . '">Posts</a>';
     echo '<a href="' . e(admin_url('categories.php')) . '">Categories</a>';
+    
+    // New Admin navigation elements
+    $badge = $pendingComments > 0 ? ' <span class="badge-count">' . $pendingComments . '</span>' : '';
+    echo '<a href="' . e(admin_url('comments.php')) . '">Comments' . $badge . '</a>';
+    echo '<a href="' . e(admin_url('subscribers.php')) . '">Subscribers</a>';
+    echo '<a href="' . e(admin_url('polls.php')) . '">Polls</a>';
+    
     echo '<a href="' . e(admin_url('ads.php')) . '">Ads</a>';
+    echo '<a href="' . e(admin_url('settings.php')) . '">Settings</a>';
     echo '<a href="' . e(admin_url('logout.php')) . '">Logout</a>';
-    echo '</nav></aside><section class="admin-main"><header class="admin-top"><h1>' . e($title) . '</h1></header>';
+    echo '</nav></aside><section class="admin-main"><header class="admin-top"><h1>' . e($title) . '</h1>';
+    
+    // Theme toggle button for Admin panel
+    echo '<button id="theme-toggle" class="btn theme-toggle-btn" type="button" aria-label="Toggle dark mode" style="margin-left:auto;">';
+    echo '<svg class="theme-icon-light" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
+    echo '<svg class="theme-icon-dark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+    echo '</button>';
+
+    echo '</header>';
     render_flash();
 }
 
@@ -650,3 +816,336 @@ function pagination_links(int $page, int $pages, string $route, array $params = 
 
     return $html;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NEW HELPER FUNCTIONS FOR UPGRADES
+// ─────────────────────────────────────────────────────────────────────────────
+
+// --- POST VIEWS TRACKING ---
+function increment_post_views(int $postId): void
+{
+    if ($postId <= 0) {
+        return;
+    }
+
+    // 1. Increment total views in posts
+    db_execute('UPDATE posts SET views = views + 1 WHERE id = :id', [':id' => $postId]);
+
+    // 2. Log views for today
+    $today = date('Y-m-d');
+    db_execute(
+        'INSERT INTO post_views_daily (post_id, view_date, view_count) 
+         VALUES (:post_id, :view_date, 1) 
+         ON DUPLICATE KEY UPDATE view_count = view_count + 1',
+        [':post_id' => $postId, ':view_date' => $today]
+    );
+}
+
+// --- COMMENTS HANDLING ---
+function fetch_comments_for_post(int $postId): array
+{
+    $comments = db_fetch_all(
+        'SELECT id, parent_id, author_name, content, created_at 
+         FROM comments 
+         WHERE post_id = :post_id AND status = "approved" 
+         ORDER BY created_at ASC',
+        [':post_id' => $postId]
+    );
+
+    // Build hierarchical tree
+    $items = [];
+    foreach ($comments as $comment) {
+        $comment['replies'] = [];
+        $items[$comment['id']] = $comment;
+    }
+
+    $result = [];
+    foreach ($items as $id => &$item) {
+        $parentId = $item['parent_id'] !== null ? (int)$item['parent_id'] : 0;
+        if ($parentId === 0) {
+            $result[$id] = &$item;
+        } else {
+            if (isset($items[$parentId])) {
+                $items[$parentId]['replies'][] = &$item;
+            } else {
+                // If the parent is not found or not approved, treat as root
+                $result[$id] = &$item;
+            }
+        }
+    }
+    unset($item);
+
+    return array_values($result);
+}
+
+function create_comment(int $postId, string $name, string $email, string $content, ?int $parentId = null): bool
+{
+    $name = trim($name);
+    $email = trim($email);
+    $content = trim($content);
+
+    if ($postId <= 0 || $name === '' || $email === '' || $content === '') {
+        return false;
+    }
+
+    $parentId = $parentId > 0 ? $parentId : null;
+
+    return db_execute(
+        'INSERT INTO comments (post_id, parent_id, author_name, author_email, content, status) 
+         VALUES (:post_id, :parent_id, :name, :email, :content, "pending")',
+        [
+            ':post_id' => $postId,
+            ':parent_id' => $parentId,
+            ':name' => $name,
+            ':email' => $email,
+            ':content' => $content
+        ]
+    );
+}
+
+function create_admin_comment_reply(int $postId, int $parentId, string $name, string $email, string $content): bool
+{
+    $name = trim($name);
+    $email = trim($email);
+    $content = trim($content);
+
+    if ($postId <= 0 || $parentId <= 0 || $name === '' || $email === '' || $content === '') {
+        return false;
+    }
+
+    return db_execute(
+        'INSERT INTO comments (post_id, parent_id, author_name, author_email, content, status) 
+         VALUES (:post_id, :parent_id, :name, :email, :content, "approved")',
+        [
+            ':post_id' => $postId,
+            ':parent_id' => $parentId,
+            ':name' => $name,
+            ':email' => $email,
+            ':content' => $content
+        ]
+    );
+}
+
+function fetch_all_comments_admin(): array
+{
+    return db_fetch_all(
+        'SELECT c.*, p.title AS post_title, p.slug AS post_slug
+         FROM comments c
+         JOIN posts p ON p.id = c.post_id
+         ORDER BY c.created_at DESC'
+    );
+}
+
+function update_comment_status(int $id, string $status): bool
+{
+    if (!in_array($status, ['approved', 'pending', 'spam'], true)) {
+        return false;
+    }
+
+    return db_execute(
+        'UPDATE comments SET status = :status WHERE id = :id',
+        [':status' => $status, ':id' => $id]
+    );
+}
+
+function delete_comment(int $id): bool
+{
+    return db_execute('DELETE FROM comments WHERE id = :id', [':id' => $id]);
+}
+
+// --- NEWSLETTER SUBSCRIBERS ---
+function add_subscriber(string $email): bool
+{
+    $email = trim($email);
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return false;
+    }
+
+    $existing = db_fetch_one('SELECT id, is_active FROM subscribers WHERE email = :email LIMIT 1', [':email' => $email]);
+    if ($existing) {
+        if ((int)$existing['is_active'] === 0) {
+            return db_execute('UPDATE subscribers SET is_active = 1 WHERE id = :id', [':id' => $existing['id']]);
+        }
+        return true; 
+    }
+
+    return db_execute('INSERT INTO subscribers (email) VALUES (:email)', [':email' => $email]);
+}
+
+function fetch_subscribers(): array
+{
+    return db_fetch_all('SELECT * FROM subscribers ORDER BY created_at DESC');
+}
+
+function delete_subscriber(int $id): bool
+{
+    return db_execute('DELETE FROM subscribers WHERE id = :id', [':id' => $id]);
+}
+
+function log_newsletter(string $subject, string $content): bool
+{
+    return db_execute(
+        'INSERT INTO newsletters (subject, content) VALUES (:subject, :content)',
+        [':subject' => $subject, ':content' => $content]
+    );
+}
+
+function fetch_newsletters(): array
+{
+    return db_fetch_all('SELECT * FROM newsletters ORDER BY sent_at DESC');
+}
+
+// --- INTERACTIVE POLLS ---
+function fetch_active_poll(): ?array
+{
+    $poll = db_fetch_one('SELECT * FROM polls WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1');
+    if (!$poll) {
+        return null;
+    }
+
+    $poll['options'] = db_fetch_all(
+        'SELECT id, option_text, votes FROM poll_options WHERE poll_id = :poll_id ORDER BY id ASC',
+        [':poll_id' => $poll['id']]
+    );
+
+    return $poll;
+}
+
+function vote_poll_option(int $optionId): bool
+{
+    if ($optionId <= 0) {
+        return false;
+    }
+
+    return db_execute('UPDATE poll_options SET votes = votes + 1 WHERE id = :id', [':id' => $optionId]);
+}
+
+function fetch_polls_admin(): array
+{
+    $polls = db_fetch_all('SELECT * FROM polls ORDER BY created_at DESC');
+    foreach ($polls as &$poll) {
+        $poll['options'] = db_fetch_all(
+            'SELECT id, option_text, votes FROM poll_options WHERE poll_id = :poll_id ORDER BY id ASC',
+            [':poll_id' => $poll['id']]
+        );
+        $poll['total_votes'] = array_sum(array_column($poll['options'], 'votes'));
+    }
+    unset($poll);
+    return $polls;
+}
+
+function create_poll(string $question, array $options): bool
+{
+    $question = trim($question);
+    if ($question === '' || count($options) < 2) {
+        return false;
+    }
+
+    // Set other polls to inactive
+    db_execute('UPDATE polls SET is_active = 0');
+
+    $ok = db_execute('INSERT INTO polls (question, is_active) VALUES (:question, 1)', [':question' => $question]);
+    if (!$ok) {
+        return false;
+    }
+
+    $pollId = (int)db()->lastInsertId();
+    foreach ($options as $opt) {
+        $opt = trim($opt);
+        if ($opt !== '') {
+            db_execute(
+                'INSERT INTO poll_options (poll_id, option_text, votes) VALUES (:poll_id, :opt, 0)',
+                [':poll_id' => $pollId, ':opt' => $opt]
+            );
+        }
+    }
+
+    return true;
+}
+
+function set_active_poll(int $pollId): bool
+{
+    db_execute('UPDATE polls SET is_active = 0');
+    return db_execute('UPDATE polls SET is_active = 1 WHERE id = :id', [':id' => $pollId]);
+}
+
+function delete_poll(int $pollId): bool
+{
+    return db_execute('DELETE FROM polls WHERE id = :id', [':id' => $pollId]);
+}
+
+function get_setting(string $key, string $default = ''): string
+{
+    static $settings = null;
+    if ($settings === null) {
+        $settings = [];
+        try {
+            $rows = db_fetch_all('SELECT setting_key, setting_value FROM settings');
+            foreach ($rows as $r) {
+                $settings[$r['setting_key']] = (string)$r['setting_value'];
+            }
+        } catch (Exception $e) {
+            // Safe fallback during migrations
+        }
+    }
+    return $settings[$key] ?? $default;
+}
+
+function set_setting(string $key, string $value): bool
+{
+    return db_execute(
+        'INSERT INTO settings (setting_key, setting_value) 
+         VALUES (:key, :value) 
+         ON DUPLICATE KEY UPDATE setting_value = :val2',
+        [':key' => $key, ':value' => $value, ':val2' => $value]
+    );
+}
+
+function estimate_read_time(string $content): int
+{
+    $cleanContent = strip_tags($content);
+    $wordCount = count(preg_split('/\s+/u', $cleanContent, -1, PREG_SPLIT_NO_EMPTY));
+    $wordsPerMinute = 200;
+    return (int) max(1, (int) ceil($wordCount / $wordsPerMinute));
+}
+
+function fetch_featured_posts(int $limit = 5, ?int $excludeId = null): array
+{
+    $params = [];
+    $excludeSql = '';
+    if ($excludeId !== null && $excludeId > 0) {
+        $excludeSql = ' AND p.id != :exclude_id';
+        $params[':exclude_id'] = $excludeId;
+    }
+
+    return db_fetch_all(
+        'SELECT p.*, c.name AS category_name, c.slug AS category_slug
+         FROM posts p
+         LEFT JOIN categories c ON c.id = p.category_id
+         WHERE p.status = "published" AND p.is_featured = 1' . $excludeSql . '
+         ORDER BY p.published_at DESC
+         LIMIT ' . (int)$limit,
+        $params
+    );
+}
+
+function fetch_latest_posts(int $limit = 5, ?int $excludeId = null): array
+{
+    $params = [];
+    $excludeSql = '';
+    if ($excludeId !== null && $excludeId > 0) {
+        $excludeSql = ' AND p.id != :exclude_id';
+        $params[':exclude_id'] = $excludeId;
+    }
+
+    return db_fetch_all(
+        'SELECT p.*, c.name AS category_name, c.slug AS category_slug
+         FROM posts p
+         LEFT JOIN categories c ON c.id = p.category_id
+         WHERE p.status = "published"' . $excludeSql . '
+         ORDER BY p.published_at DESC
+         LIMIT ' . (int)$limit,
+        $params
+    );
+}
+

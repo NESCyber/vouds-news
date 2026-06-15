@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS posts (
   content LONGTEXT NOT NULL,
   image_url VARCHAR(255) NULL,
   status ENUM('draft', 'published') NOT NULL DEFAULT 'draft',
+  views INT UNSIGNED DEFAULT 0,
+  is_featured TINYINT(1) NOT NULL DEFAULT 0,
+  seo_title VARCHAR(255) NULL DEFAULT NULL,
+  seo_description TEXT NULL DEFAULT NULL,
+  seo_keywords VARCHAR(255) NULL DEFAULT NULL,
   published_at DATETIME NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -67,3 +72,9 @@ SELECT c.id, 'Welcome to VOUDS News', 'welcome-to-vouds-news',
 FROM categories c
 WHERE c.slug = 'technology'
   AND NOT EXISTS (SELECT 1 FROM posts WHERE slug = 'welcome-to-vouds-news');
+
+CREATE TABLE IF NOT EXISTS settings (
+  setting_key VARCHAR(100) PRIMARY KEY,
+  setting_value TEXT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
